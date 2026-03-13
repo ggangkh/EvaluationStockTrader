@@ -78,14 +78,25 @@
 
 ## 코드 리뷰 요약
 
-코드 리뷰 결과 Critical/High 이슈 없음.
+코드 리뷰 결과 Critical/High 이슈 없음. 스프린트 계획 대비 전체 구현 완성도 높음.
 
-| 등급 | 항목 | 파일 |
-|------|------|------|
-| Medium | 승률 계산 로직 혼용 | `engine/backtester.py` (buy_prices 리스트) |
-| Medium | --start 기본값 하드코딩 | `main.py` |
-| Medium | logs/ 디렉토리 git 미추적 | `logs/` |
-| Suggestion | 타입 힌트 일부 누락 (Optional 미사용) | `utils/data_fetcher.py` |
+### 잘된 점
+
+- 모든 모듈에 한국어 docstring이 철저하게 작성됨
+- 종목 코드 6자리 검증이 `re.fullmatch(r"\d{6}", code)`로 정확하게 구현됨 (CLAUDE.md 필수 요구사항 충족)
+- KRX 수수료/세금/상하한가 상수가 모듈 상단에 명명된 상수로 분리됨
+- 재시도 로직에서 ValueError(데이터 없음)는 재시도하지 않는 처리가 정확함
+- 승률 계산이 라운드트립(매수→매도 쌍) 기준으로 올바르게 구현됨
+
+### 이슈 목록
+
+| 등급 | 항목 | 파일 | Sprint 2 반영 여부 |
+|------|------|------|-------------------|
+| Medium | `--start`/`--end` 기본값 2024년 하드코딩 — 시간 경과 시 의미 불분명 | `main.py` | Sprint 2 개선 권장 |
+| Medium | 상하한가 초과 시 `continue`로 매도 시그널도 건너뜀 — 극단적 경우 매도 기회 손실 | `engine/backtester.py` | Sprint 2 개선 권장 |
+| Medium | `logs/` 디렉토리 git 미추적 | `logs/` | Sprint 2에 `.gitkeep` 추가 권장 |
+| Suggestion | `last_error`가 None인 상태로 ConnectionError 발생 가능 경로 존재 | `utils/data_fetcher.py` | 추후 개선 |
+| Suggestion | 전략 인터페이스가 ABC 미사용 — Karpathy 단순함 원칙에는 부합하나 인터페이스 강제력 약함 | `strategies/base_strategy.py` | Phase 2에서 재검토 |
 
 ---
 
