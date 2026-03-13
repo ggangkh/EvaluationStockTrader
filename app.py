@@ -6,14 +6,15 @@
 
 주요 구조:
     - Sidebar: 종목 코드 입력, 세대 수 슬라이더, 진화 시작 버튼
-    - Tab 1 (수익률 차트): 세대별 총 수익률 Plotly 바 차트 + 지표 테이블
-    - Tab 2 (코드 Diff): 이전/현재 전략 코드 difflib HTML Diff
-    - Tab 3 (AI 로그): Claude 추론 로그 및 세대별 결과 요약 카드
+    - 성과 비교 테이블: 전 종목 결과 요약 (수익률 내림차순)
+    - 종목별 동적 탭: 각 종목의 수익률 차트, 코드 Diff, AI 로그
+    - 데모 모드: ANTHROPIC_API_KEY 미설정 시 자동 감지
 """
 import contextlib
 import difflib
 import io
 import json
+import os
 from pathlib import Path
 
 import pandas as pd
@@ -32,6 +33,9 @@ st.set_page_config(
     layout="wide",
 )
 
+# ── 데모 모드 자동 감지: ANTHROPIC_API_KEY 미설정 시 ─────────────────────
+IS_DEMO = not bool(os.environ.get("ANTHROPIC_API_KEY"))
+
 # ── session_state 초기화 ─────────────────────────────────────────────────
 if "evolution_results" not in st.session_state:
     st.session_state.evolution_results = {}   # {code: List[GenerationResult]}
@@ -41,6 +45,8 @@ if "strategy_versions" not in st.session_state:
     st.session_state.strategy_versions = {}  # {code: List[str]} 전략 코드 버전 목록
 if "last_code" not in st.session_state:
     st.session_state.last_code = ""
+if "demo_loaded" not in st.session_state:
+    st.session_state.demo_loaded = False
 
 
 # ── 헬퍼 함수 ────────────────────────────────────────────────────────────
@@ -126,6 +132,23 @@ def run_evolution_with_log(
 # ── 타이틀 ───────────────────────────────────────────────────────────────
 st.title("AI 퀀트 트레이더 — 자가 진화형 매매 전략")
 st.caption("한국 주식 종목을 입력하면 Claude AI가 최적 매매 전략을 자동 진화시킵니다.")
+
+# ── 데모 모드 배너 ────────────────────────────────────────────────────────
+if IS_DEMO and not st.session_state.demo_loaded:
+    st.warning(
+        "ANTHROPIC_API_KEY가 설정되지 않아 **데모 모드**로 실행 중입니다. "
+        "샘플 데이터를 불러와 대시보드를 체험하세요."
+    )
+    if st.button("데모 데이터 불러오기", key="load_demo"):
+        from demo.demo_data import DEMO_CODES, make_demo_history, make_demo_strategy_versions, get_demo_logs
+        for code in DEMO_CODES:
+            st.session_state.evolution_results[code] = make_demo_history(code, 3)
+            st.session_state.strategy_versions[code] = make_demo_strategy_versions(code)
+            st.session_state.ai_logs[code] = get_demo_logs(code, 3)
+        st.session_state.demo_loaded = True
+        st.rerun()
+elif IS_DEMO and st.session_state.demo_loaded:
+    st.info("데모 모드 실행 중 — 실제 AI 진화를 사용하려면 ANTHROPIC_API_KEY를 설정하세요.")
 
 # ── Sidebar: 종목 입력 및 설정 ───────────────────────────────────────────
 with st.sidebar:
@@ -230,82 +253,68 @@ if run_button:
         progress_bar.progress(100, text="모든 종목 진화 완료!")
         st.rerun()
 
-# ── 탭 레이아웃 ──────────────────────────────────────────────────────────
-tab_chart, tab_diff, tab_log = st.tabs(["수익률 차트", "코드 Diff", "AI 로그"])
+# ── 종목별 탭 렌더링 헬퍼 함수 ────────────────────────────────────────────
 
-# ── Tab 1: 수익률 차트 ────────────────────────────────────────────────────
-with tab_chart:
-    st.subheader("세대별 수익률 비교")
+def render_stock_tab(code: str) -> None:
+    """
+    단일 종목의 차트, Diff, AI 로그를 3개 내부 탭으로 렌더링한다.
 
-    if not st.session_state.evolution_results:
-        st.info("Sidebar에서 종목 코드를 입력하고 '진화 시작'을 클릭하세요.")
-    else:
-        available_codes = list(st.session_state.evolution_results.keys())
-        selected_code = st.selectbox(
-            "종목 선택",
-            available_codes,
-            key="chart_code_select",
-        )
+    Args:
+        code: 종목 코드 (6자리 숫자)
+    """
+    inner_tab_chart, inner_tab_diff, inner_tab_log = st.tabs(
+        ["수익률 차트", "코드 Diff", "AI 로그"]
+    )
 
-        results = st.session_state.evolution_results[selected_code]
+    # ── 내부 Tab 1: 수익률 차트 ──
+    with inner_tab_chart:
+        results = st.session_state.evolution_results.get(code, [])
+        if not results:
+            st.info("진화 결과가 없습니다.")
+        else:
+            gen_labels = [f"{r.generation}세대" for r in results]
+            returns = [r.total_return for r in results]
+            colors = ["#2ecc71" if r.adopted else "#e74c3c" for r in results]
 
-        # 세대별 수익률 바 차트 (채택=초록, 롤백=빨강)
-        gen_labels = [f"{r.generation}세대" for r in results]
-        returns = [r.total_return for r in results]
-        colors = ["#2ecc71" if r.adopted else "#e74c3c" for r in results]
+            fig_bar = go.Figure()
+            fig_bar.add_trace(go.Bar(
+                x=gen_labels,
+                y=returns,
+                marker_color=colors,
+                text=[f"{v:.2f}%" for v in returns],
+                textposition="outside",
+                name="세대별 수익률",
+            ))
+            fig_bar.update_layout(
+                title=f"[{code}] 세대별 총 수익률 (초록=채택, 빨강=롤백)",
+                xaxis_title="세대",
+                yaxis_title="수익률 (%)",
+                height=350,
+                showlegend=False,
+            )
+            st.plotly_chart(fig_bar, use_container_width=True, key=f"chart_{code}")
 
-        fig_bar = go.Figure()
-        fig_bar.add_trace(go.Bar(
-            x=gen_labels,
-            y=returns,
-            marker_color=colors,
-            text=[f"{v:.2f}%" for v in returns],
-            textposition="outside",
-            name="세대별 수익률",
-        ))
-        fig_bar.update_layout(
-            title=f"[{selected_code}] 세대별 총 수익률 (초록=채택, 빨강=롤백)",
-            xaxis_title="세대",
-            yaxis_title="수익률 (%)",
-            height=350,
-            showlegend=False,
-        )
-        st.plotly_chart(fig_bar, use_container_width=True)
+            # 세대별 지표 테이블
+            table_data = {
+                "세대": [r.generation for r in results],
+                "수익률 (%)": [f"{r.total_return:.2f}" for r in results],
+                "최대낙폭 (%)": [f"{r.max_drawdown:.2f}" for r in results],
+                "거래 횟수": [r.trade_count for r in results],
+                "승률 (%)": [f"{r.win_rate:.1f}" for r in results],
+                "채택": ["✅ 채택" if r.adopted else "↩ 롤백" for r in results],
+            }
+            st.dataframe(
+                pd.DataFrame(table_data),
+                use_container_width=True,
+                hide_index=True,
+                key=f"table_{code}",
+            )
 
-        # 세대별 지표 요약 테이블
-        st.subheader("세대별 상세 지표")
-        table_data = {
-            "세대": [r.generation for r in results],
-            "수익률 (%)": [f"{r.total_return:.2f}" for r in results],
-            "최대낙폭 (%)": [f"{r.max_drawdown:.2f}" for r in results],
-            "거래 횟수": [r.trade_count for r in results],
-            "승률 (%)": [f"{r.win_rate:.1f}" for r in results],
-            "채택": ["✅ 채택" if r.adopted else "↩ 롤백" for r in results],
-        }
-        st.dataframe(
-            pd.DataFrame(table_data),
-            use_container_width=True,
-            hide_index=True,
-        )
-
-# ── Tab 2: 코드 Diff ──────────────────────────────────────────────────────
-with tab_diff:
-    st.subheader("전략 코드 변화 (Diff 뷰)")
-
-    if not st.session_state.strategy_versions:
-        st.info("진화를 먼저 실행해야 코드 Diff를 볼 수 있습니다.")
-    else:
-        available_codes_diff = list(st.session_state.strategy_versions.keys())
-        selected_code_diff = st.selectbox(
-            "종목 선택",
-            available_codes_diff,
-            key="diff_code_select",
-        )
-
-        versions = st.session_state.strategy_versions[selected_code_diff]
-
+    # ── 내부 Tab 2: 코드 Diff ──
+    with inner_tab_diff:
+        versions = st.session_state.strategy_versions.get(code, [])
         if len(versions) < 2:
-            st.warning("비교할 버전이 2개 이상 필요합니다.")
+            st.info("비교할 버전이 2개 이상 필요합니다. 진화를 실행해주세요.")
         else:
             version_labels = [
                 f"v{i} ({'기본' if i == 0 else f'{i}세대'})"
@@ -317,7 +326,7 @@ with tab_diff:
                     "이전 버전",
                     range(len(versions)),
                     format_func=lambda i: version_labels[i],
-                    key="diff_from",
+                    key=f"diff_from_{code}",
                 )
             with col2:
                 to_ver = st.selectbox(
@@ -325,7 +334,7 @@ with tab_diff:
                     range(len(versions)),
                     index=len(versions) - 1,
                     format_func=lambda i: version_labels[i],
-                    key="diff_to",
+                    key=f"diff_to_{code}",
                 )
 
             if from_ver == to_ver:
@@ -342,7 +351,6 @@ with tab_diff:
                     context=True,
                     numlines=3,
                 )
-
                 html_with_style = f"""
                 <style>
                     .diff_header {{ background-color: #f0f0f0; }}
@@ -353,42 +361,23 @@ with tab_diff:
                 </style>
                 {html_diff}
                 """
-                streamlit.components.v1.html(html_with_style, height=600, scrolling=True)
-                st.caption(
-                    f"비교: {version_labels[from_ver]} → {version_labels[to_ver]} "
-                    f"| 총 {len(to_lines)}줄"
+                streamlit.components.v1.html(
+                    html_with_style, height=600, scrolling=True
                 )
 
-# ── Tab 3: AI 로그 ────────────────────────────────────────────────────────
-with tab_log:
-    st.subheader("AI 진화 실행 로그")
+    # ── 내부 Tab 3: AI 로그 ──
+    with inner_tab_log:
+        log_lines = st.session_state.ai_logs.get(code, [])
+        results_log = st.session_state.evolution_results.get(code, [])
 
-    if not st.session_state.ai_logs:
-        st.info("진화를 먼저 실행해야 로그를 볼 수 있습니다.")
-    else:
-        available_codes_log = list(st.session_state.ai_logs.keys())
-        selected_code_log = st.selectbox(
-            "종목 선택",
-            available_codes_log,
-            key="log_code_select",
-        )
-
-        log_lines = st.session_state.ai_logs[selected_code_log]
-        results = st.session_state.evolution_results.get(selected_code_log, [])
-
-        if not log_lines:
-            st.warning("저장된 로그가 없습니다.")
-        else:
+        if log_lines:
             with st.expander("전체 실행 로그 보기", expanded=False):
                 st.code("\n".join(log_lines), language=None)
 
-            st.divider()
-
-        # 세대별 결과 요약 카드
-        st.subheader("세대별 진화 결과 요약")
-        if results:
-            cols = st.columns(min(len(results), 4))
-            for i, result in enumerate(results):
+        if results_log:
+            st.subheader("세대별 진화 결과 요약")
+            cols = st.columns(min(len(results_log), 4))
+            for i, result in enumerate(results_log):
                 col = cols[i % len(cols)]
                 with col:
                     status_icon = "✅ 채택" if result.adopted else "↩ 롤백"
@@ -404,8 +393,7 @@ with tab_log:
                             f"낙폭: {result.max_drawdown:.2f}% | 거래: {result.trade_count}회"
                         )
 
-        # logs/evolution_{code}.json 뷰어
-        log_file = Path(f"logs/evolution_{selected_code_log}.json")
+        log_file = Path(f"logs/evolution_{code}.json")
         if log_file.exists():
             st.divider()
             with st.expander(f"진화 이력 JSON ({log_file.name})", expanded=False):
@@ -414,3 +402,83 @@ with tab_log:
                     st.json(log_data)
                 except Exception:
                     st.code(log_file.read_text(encoding="utf-8"))
+
+
+def render_comparison_table() -> None:
+    """
+    전 종목 성과를 한눈에 비교하는 테이블을 렌더링한다.
+
+    session_state.evolution_results에 데이터가 있을 때만 표시한다.
+    컬럼: 종목코드, 최고수익률(%), 최대낙폭(%), 총거래횟수, 최고승률(%), 채택세대수, 상태
+    수익률 내림차순 정렬.
+    """
+    if not st.session_state.evolution_results:
+        return
+
+    st.subheader("전 종목 성과 비교")
+
+    rows = []
+    for code, results in st.session_state.evolution_results.items():
+        adopted = [r for r in results if r.adopted]
+        best_return = max((r.total_return for r in adopted), default=0.0)
+        best_win_rate = max((r.win_rate for r in adopted), default=0.0)
+        # 최대낙폭: 전 세대 중 가장 낮은 값 (음수, 절댓값이 클수록 위험)
+        worst_drawdown = min(
+            (r.max_drawdown for r in results), default=0.0
+        )
+        total_trades = sum(r.trade_count for r in results)
+
+        rows.append({
+            "종목코드": code,
+            "최고수익률 (%)": round(best_return, 2),
+            "최대낙폭 (%)": round(worst_drawdown, 2),
+            "총거래횟수": total_trades,
+            "최고승률 (%)": round(best_win_rate, 1),
+            "채택세대수": len(adopted),
+            "상태": "완료" if results else "미실행",
+        })
+
+    if not rows:
+        st.info("비교할 결과가 없습니다.")
+        return
+
+    df_compare = pd.DataFrame(rows).sort_values(
+        by="최고수익률 (%)", ascending=False
+    ).reset_index(drop=True)
+
+    st.dataframe(
+        df_compare,
+        use_container_width=True,
+        hide_index=True,
+        column_config={
+            "최고수익률 (%)": st.column_config.NumberColumn(format="%.2f%%"),
+            "최대낙폭 (%)": st.column_config.NumberColumn(format="%.2f%%"),
+            "최고승률 (%)": st.column_config.NumberColumn(format="%.1f%%"),
+        },
+    )
+
+
+# ── 성과 비교 테이블 및 종목별 동적 탭 ────────────────────────────────────
+
+# 성과 비교 테이블 (종목별 탭 위에 배치)
+render_comparison_table()
+
+if st.session_state.evolution_results:
+    st.divider()
+
+# ── 종목별 동적 탭 ────────────────────────────────────────────────────────
+if not st.session_state.evolution_results:
+    st.info("Sidebar에서 종목 코드를 입력하고 '진화 시작'을 클릭하세요.")
+else:
+    codes_with_results = list(st.session_state.evolution_results.keys())
+
+    # 종목 수 상한 경고 (10개 초과 시)
+    if len(codes_with_results) > 10:
+        st.warning("종목 수가 10개를 초과합니다. 처음 10개 종목만 표시합니다.")
+        codes_with_results = codes_with_results[:10]
+
+    # 동적 탭 생성: 탭 레이블 = 종목 코드
+    stock_tabs = st.tabs(codes_with_results)
+    for tab, code in zip(stock_tabs, codes_with_results):
+        with tab:
+            render_stock_tab(code)
