@@ -2,9 +2,12 @@
 한국 주식 자가 진화형 퀀트 시스템 CLI 진입점.
 
 사용법:
+    # 기본 백테스팅 (Sprint 1)
     python main.py --codes 005930 --start 2024-01-01 --end 2024-12-31
-    python main.py --codes 005930,000660
-    python main.py --codes INVALID  # 에러 메시지 출력
+
+    # AI 전략 진화 모드 (Sprint 2)
+    python main.py --codes 005930 --evolve --generations 3
+    python main.py --codes 005930,000660 --evolve --generations 5
 """
 import argparse
 import sys
@@ -24,6 +27,7 @@ def parse_args() -> argparse.Namespace:
 예시:
   python main.py --codes 005930
   python main.py --codes 005930,000660 --start 2023-01-01 --end 2023-12-31
+  python main.py --codes 005930 --evolve --generations 3
         """,
     )
     parser.add_argument(
@@ -40,6 +44,17 @@ def parse_args() -> argparse.Namespace:
         "--end",
         default="2024-12-31",
         help="종료일 YYYY-MM-DD (기본값: 2024-12-31)",
+    )
+    parser.add_argument(
+        "--evolve",
+        action="store_true",
+        help="AI 전략 진화 모드 활성화 (ANTHROPIC_API_KEY 필요)",
+    )
+    parser.add_argument(
+        "--generations",
+        type=int,
+        default=3,
+        help="진화 세대 수 (기본값: 3, --evolve 옵션과 함께 사용)",
     )
     return parser.parse_args()
 
@@ -68,6 +83,34 @@ def run_single_backtest(code: str, start: str, end: str) -> None:
     print(result)
 
 
+def run_evolve_mode(code: str, start: str, end: str, generations: int) -> None:
+    """
+    단일 종목 AI 전략 진화 모드를 실행한다.
+
+    Args:
+        code: 종목 코드 (6자리 숫자)
+        start: 시작일 (YYYY-MM-DD)
+        end: 종료일 (YYYY-MM-DD)
+        generations: 진화 세대 수
+    """
+    # 지연 임포트: --evolve 옵션 없을 때 anthropic 임포트 불필요
+    from engine.evolution import run_evolution, print_evolution_summary
+
+    print(f"\n  데이터 수집 중...")
+    df = fetch_stock_data(code, start, end)
+    print(f"  수집 완료: {len(df)}거래일")
+
+    history = run_evolution(
+        code=code,
+        df=df,
+        start=start,
+        end=end,
+        generations=generations,
+    )
+
+    print_evolution_summary(code, history)
+
+
 def main() -> None:
     """메인 실행 함수."""
     args = parse_args()
@@ -79,17 +122,27 @@ def main() -> None:
         print(f"오류: {e}", file=sys.stderr)
         sys.exit(1)
 
-    print(f"총 {len(codes)}개 종목 백테스팅 시작")
+    if args.evolve:
+        print(f"총 {len(codes)}개 종목 AI 전략 진화 시작 ({args.generations}세대)")
+        for code in codes:
+            try:
+                run_evolve_mode(code, args.start, args.end, args.generations)
+            except EnvironmentError as e:
+                print(f"오류: {e}", file=sys.stderr)
+                sys.exit(1)
+            except Exception as e:
+                print(f"  오류 [{code}]: {e}", file=sys.stderr)
+                continue
+    else:
+        print(f"총 {len(codes)}개 종목 백테스팅 시작")
+        for code in codes:
+            try:
+                run_single_backtest(code, args.start, args.end)
+            except (ValueError, ConnectionError) as e:
+                print(f"  오류 [{code}]: {e}", file=sys.stderr)
+                continue
 
-    # 순차 실행
-    for code in codes:
-        try:
-            run_single_backtest(code, args.start, args.end)
-        except (ValueError, ConnectionError) as e:
-            print(f"  오류 [{code}]: {e}", file=sys.stderr)
-            continue
-
-    print(f"\n백테스팅 완료")
+    print(f"\n완료")
 
 
 if __name__ == "__main__":
