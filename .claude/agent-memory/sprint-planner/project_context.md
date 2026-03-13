@@ -28,8 +28,8 @@ type: project
 
 - Phase 1 (Sprint 1-2): 데이터 수집 및 기본 백테스팅 — Sprint 1 완료
 - Phase 2 (Sprint 3-4): AI 전략 생성 엔진 — Sprint 2 완료 (구현 완료, 2026-03-13)
-- Phase 3 (Sprint 5-6): Streamlit 통합 대시보드 — Sprint 3 계획 수립 완료 (2026-03-13)
-- Phase 4 (Sprint 7-8): 멀티 종목 병렬 처리 및 최적화
+- Phase 3 (Sprint 5-6): Streamlit 통합 대시보드 — Sprint 3 완료 (2026-03-13)
+- Phase 4 (Sprint 7-8): 멀티 종목 병렬 처리 및 최적화 — Sprint 4 계획 수립 완료 (2026-03-13)
 
 ## 마일스톤
 
@@ -53,19 +53,24 @@ type: project
   - 산출물: ai/claude_client.py, ai/strategy_generator.py, utils/stock_analyzer.py, engine/strategy_loader.py, engine/evolution.py, main.py(--evolve 옵션 추가)
   - 완료 기준: `python main.py --codes 005930 --evolve --generations 3` 3세대 진화 완료
 
-- Sprint 3: 계획 수립 완료 (2026-03-13), 구현 미시작
+- Sprint 3: 구현 완료 (2026-03-13)
   - 계획 파일: docs/sprint/sprint3.md
   - 브랜치: sprint3
-  - 주요 태스크 (7개):
-    - Task 1: requirements.txt plotly 추가 + app.py 스켈레톤
-    - Task 2: Sidebar 레이아웃 + 종목 입력 상태 관리 (F-03-1, F-03-2)
-    - Task 3: 진화 실행 통합 — evolution.py wrapping + 로그 캡처 (F-03-6)
-    - Task 4: 수익률 차트 탭 — Plotly 바 차트 + 지표 테이블 (F-03-3)
-    - Task 5: 코드 Diff 탭 — difflib HtmlDiff (F-03-4)
-    - Task 6: AI 로그 탭 — expander + 결과 카드 (F-03-5)
-    - Task 7: 전체 통합 검증 및 엣지 케이스 처리
-  - 산출물 목표: app.py (신규, ~200줄), requirements.txt (plotly 추가)
-  - 완료 기준: `streamlit run app.py` → localhost:8501 대시보드 접속, 진화 실행 후 3개 탭 모두 정상 렌더링
+  - 산출물: app.py (~417줄 — Sidebar, 수익률 차트 탭, 코드 Diff 탭, AI 로그 탭, 진화 실행 통합)
+  - 완료 기준 달성: `streamlit run app.py` → localhost:8501 대시보드, 3개 탭 모두 정상 렌더링
+
+- Sprint 4: 계획 수립 완료 (2026-03-13), 구현 미시작
+  - 계획 파일: docs/sprint/sprint4.md (writing-plans 형식, 코드 예시 포함)
+  - 브랜치: sprint4
+  - 주요 태스크 (6개):
+    - Task 1: engine/multi_runner.py — 멀티 종목 순차/병렬 실행기 (F-01-7)
+    - Task 2: app.py — 종목별 동적 탭 분리 (F-03-7)
+    - Task 3: app.py — 전 종목 성과 비교 테이블 (F-03-8)
+    - Task 4: 에러 핸들링 강화 (재시도, 종목 수 상한, API 키 오류 구분)
+    - Task 5: 데모 모드 (demo/demo_data.py, --demo CLI, API 키 미설정 자동 감지)
+    - Task 6: README.md 작성 및 docstring 정리
+  - 산출물 목표: engine/multi_runner.py, demo/__init__.py, demo/demo_data.py, README.md, app.py 수정, main.py 수정, utils/data_fetcher.py 수정
+  - 계획 문서 구조: 스프린트 개요 테이블 + 스프린트 목표 서술 + 완료 기준(상단) + 구현 범위 + 의존성/리스크 + Task별 Step + Playwright MCP 검증 + 예상 산출물 + 기술 참고사항
 
 ## ROADMAP 노트
 - ROADMAP에서 Phase 2는 "Sprint 3-4"로 표기되어 있으나, 실제 스프린트 번호는 Sprint 2 (코드베이스에서 sprint2 브랜치 사용)
