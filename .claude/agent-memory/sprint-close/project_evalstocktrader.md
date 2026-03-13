@@ -1,0 +1,65 @@
+---
+name: EvaluationStockTrader 프로젝트 현황
+description: 한국 주식 자가 진화형 퀀트 시스템 프로젝트의 스프린트 완료 이력 및 주요 기술 결정 사항
+type: project
+---
+
+## 프로젝트 개요
+
+한국 주식 KRX 대상으로 FinanceDataReader 기반 데이터 수집 + Claude API 기반 AI 전략 자동 생성/진화 + Streamlit 대시보드 퀀트 시스템. 총 8스프린트(4 Phase) 계획.
+
+**Why:** 퀀트 전략을 AI가 자동 생성하고 백테스팅으로 검증하는 진화 루프 구현이 핵심 가치.
+
+**How to apply:** 구현 제안 시 Karpathy 단순함 원칙(단일 파일 집중, 불필요한 추상화 금지)을 항상 적용.
+
+## Sprint 완료 이력
+
+### Sprint 1 완료 (2026-03-13)
+
+- **브랜치**: sprint1 (원격 저장소 미설정 상태, GitHub 저장소 연결 필요)
+- **구현 내용**: 데이터 파이프라인 (T-01~T-06 전체)
+  - `utils/stock_code.py` — 종목 코드 6자리 검증/파싱
+  - `utils/data_fetcher.py` — FinanceDataReader 래핑 (재시도 3회)
+  - `engine/backtester.py` — KRX 수수료(0.015%)/세금(0.2%)/상하한가(30%) 백테스팅
+  - `strategies/base_strategy.py` — 전략 인터페이스
+  - `strategies/strategy_default.py` — 이동평균 교차 전략 (단기 5일, 장기 20일)
+  - `main.py` — argparse CLI 통합
+- **검증 결과**: CLI 시나리오 4건 모두 자동 검증 완료
+- **코드 리뷰**: Critical/High 이슈 없음. Medium 이슈 3건 (Sprint 2 개선 예정)
+- **검증 보고서**: `docs/sprint/sprint1/deploy.md`
+
+## 주요 기술 결정
+
+- 백테스팅 매수/매도 체결 시점: 시그널 발생 **다음날 시가**
+- 초기 투자 자본 기본값: 1,000만원
+- 상하한가 초과 시 해당 거래일 전체 건너뜀 (`continue` 처리) — Sprint 2에서 개선 검토 필요
+
+### Sprint 2 완료 (2026-03-13)
+
+- **브랜치**: sprint2 (원격 push 완료: https://github.com/ggangkh/EvaluationStockTrader)
+- **PR**: 수동 생성 필요 — https://github.com/ggangkh/EvaluationStockTrader/pull/new/sprint2 (gh CLI 미설치로 자동 생성 불가)
+- **구현 내용**: AI 전략 생성 엔진 (T-01~T-06 전체)
+  - `ai/claude_client.py` — Anthropic SDK 래핑, 코드 블록 추출
+  - `utils/stock_analyzer.py` — 변동성/추세/거래량 분석
+  - `ai/strategy_generator.py` — compile() 문법 검증, 버전 이력 관리
+  - `engine/strategy_loader.py` — importlib 동적 임포트, 기본 전략 폴백
+  - `engine/evolution.py` — 세대별 채택/롤백 진화 루프
+  - `main.py` — `--evolve`, `--generations` 옵션 추가
+- **검증 결과**: 모듈 import, CLI 옵션, API 키 오류 메시지, 하위 호환성 자동 검증 완료. ANTHROPIC_API_KEY 필요한 실제 진화 실행은 수동 검증 필요
+- **코드 리뷰**: Critical 0건, Important 2건 (상대 경로 의존성, AI 코드 보안 격리), Suggestion 4건
+- **검증 보고서**: `docs/sprint/sprint2/deploy.md`, `docs/sprint/sprint2/code-review-report.md`
+
+## 주요 기술 결정
+
+- 백테스팅 매수/매도 체결 시점: 시그널 발생 **다음날 시가**
+- 초기 투자 자본 기본값: 1,000만원
+- 상하한가 초과 시 해당 거래일 전체 건너뜀 (`continue` 처리) — Phase 3 전 개선 검토 필요
+- 전략 경로 상수: 상대 경로(cwd 기준) — Phase 3 통합 전 `Path(__file__)` 기반 절대 경로로 수정 필요
+- AI 생성 코드 보안: `compile()` 문법 검증만 있고 위험 모듈 차단 미구현 — Phase 3 다중 사용자 환경 전 수정 필요
+
+## Sprint 3 이월 개선 사항 (Important 이슈)
+
+- `engine/strategy_loader.py`, `ai/strategy_generator.py`: 상대 경로를 `Path(__file__)` 기반 절대 경로로 변경
+- `ai/strategy_generator.py`: `validate_code_syntax()`에 위험 모듈(os, subprocess, sys) 임포트 차단 정적 분석 추가
+- `main.py` `--start`/`--end` 기본값 동적 계산으로 변경 (Sprint 2 이월 미완료)
+- `engine/backtester.py` 상하한가 초과 시 매도 시그널 처리 로직 개선 (Sprint 2 이월 미완료)
