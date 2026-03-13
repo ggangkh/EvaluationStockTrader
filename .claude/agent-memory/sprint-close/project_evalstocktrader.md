@@ -63,3 +63,24 @@ type: project
 - `ai/strategy_generator.py`: `validate_code_syntax()`에 위험 모듈(os, subprocess, sys) 임포트 차단 정적 분석 추가
 - `main.py` `--start`/`--end` 기본값 동적 계산으로 변경 (Sprint 2 이월 미완료)
 - `engine/backtester.py` 상하한가 초과 시 매도 시그널 처리 로직 개선 (Sprint 2 이월 미완료)
+
+### Sprint 3 완료 (2026-03-13)
+
+- **브랜치**: sprint3 (원격 push 완료: https://github.com/ggangkh/EvaluationStockTrader)
+- **PR**: 수동 생성 필요 — https://github.com/ggangkh/EvaluationStockTrader/pull/new/sprint3 (gh CLI 미설치로 자동 생성 불가)
+- **구현 내용**: Streamlit 통합 대시보드 (Task 1~7 전체)
+  - `app.py` 신규 — Sidebar + 3-Tab (수익률 차트/코드 Diff/AI 로그)
+  - `requirements.txt` — `plotly>=5.0` 추가
+  - `run_evolution_with_log()` wrapping 함수 — `contextlib.redirect_stdout` 콘솔 로그 캡처
+  - Plotly 바 차트 (채택=초록/롤백=빨강), difflib.HtmlDiff Diff 뷰, 세대별 결과 metric 카드
+- **검증 결과**: 문법 검증, 의존성 확인 자동 완료. streamlit UI 동작은 수동 검증 필요
+- **코드 리뷰**: Critical 0건, Important 2건 (상대 경로 cwd 종속, AI 로그 탭 들여쓰기 UX), Suggestion 3건
+- **검증 보고서**: `docs/sprint/sprint3/deploy.md`, `docs/sprint/sprint3/code-review-report.md`
+
+## Sprint 4 이월 개선 사항 (Important 이슈 누적)
+
+- `engine/strategy_loader.py`, `ai/strategy_generator.py`, `app.py`: 상대 경로 → `Path(__file__)` 기반 절대 경로 변경
+- `ai/strategy_generator.py`: 위험 모듈(os, subprocess, sys) 임포트 차단 추가
+- `app.py` AI 로그 탭: 들여쓰기 구조 수정 (로그 없을 때 결과 카드 섹션 미표시 버그)
+- `main.py` `--start`/`--end` 기본값 동적 계산
+- `engine/backtester.py` 상하한가 초과 시 매도 시그널 처리 개선

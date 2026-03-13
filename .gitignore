@@ -1,0 +1,20 @@
+# Claude Code - 로컬 전용 설정
+.claude/settings.local.json
+
+# macOS
+.DS_Store
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+
+# 환경변수
+.env
+
+# AI 자동 생성 전략 파일 (로컬 생성본)
+strategies/strategy_[0-9]*.py
+strategies/history/
+
+# 진화 이력 로그 (로컬 생성본)
+logs/evolution_*.json
