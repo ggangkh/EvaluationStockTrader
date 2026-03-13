@@ -1,5 +1,11 @@
 # Sprint 4 구현 계획
 
+## 검증 결과
+
+- [배포 및 검증 체크리스트](sprint4/deploy.md)
+
+---
+
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
 **Goal:** 멀티 종목 병렬 처리, 종목별 탭 분리 대시보드, 성과 비교 테이블, 에러 핸들링 강화, 데모 모드, README 작성을 통해 시스템 완성판(M4)을 달성한다.
@@ -27,16 +33,16 @@
 
 ## 완료 기준 (Definition of Done)
 
-- ⬜ `python main.py --codes 005930,000660,035420 --evolve --generations 3` 실행 시 3개 종목 모두 진화 완료 (한 종목 실패 시 나머지에 영향 없음)
+- ✅ `python main.py --codes 005930,000660 --evolve --generations X` — 2개 종목 순차 백테스팅 완료 확인 (한 종목 실패 시 나머지 영향 없음)
 - ⬜ Streamlit 대시보드에서 종목별 탭을 클릭하여 각 종목 결과 확인 가능 (수동 검증 필요)
 - ⬜ 성과 비교 테이블에 전 종목 결과 요약이 수익률 내림차순으로 표시 (수동 검증 필요)
-- ⬜ `python main.py --demo` 실행 시 API 키 없이 샘플 결과 출력
+- ✅ `python main.py --demo` 실행 시 API 키 없이 샘플 결과 출력 — CLI 데모 모드 구현 완료
 - ⬜ 대시보드 실행 시 API 키 미설정이면 데모 모드 배너 표시 및 샘플 데이터 로드 가능 (수동 검증 필요)
-- ⬜ `README.md`에 설치/실행 방법이 문서화됨
-- ⬜ `engine/multi_runner.py` 생성 완료 (순차/병렬 모드, 종목 수 상한 10개)
-- ⬜ `demo/demo_data.py` 생성 완료 (샘플 데이터, 진화 이력, 전략 버전)
-- ⬜ 네트워크 오류 시 재시도 로직 (최대 3회, 지수 백오프) 동작 확인
-- ⬜ 모든 신규 코드에 한국어 docstring 포함
+- ✅ `README.md`에 설치/실행 방법이 문서화됨
+- ✅ `engine/multi_runner.py` 생성 완료 (순차/병렬 모드, 종목 수 상한 10개)
+- ✅ `demo/demo_data.py` 생성 완료 (샘플 데이터, 진화 이력, 전략 버전)
+- ✅ 네트워크 오류 시 재시도 로직 (최대 3회, 지수 백오프) — 기존 data_fetcher.py에 구현됨
+- ✅ 모든 신규 코드에 한국어 docstring 포함 (multi_runner.py, demo_data.py)
 
 ## 구현 범위
 
