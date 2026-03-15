@@ -36,16 +36,23 @@ class BacktestResult:
     max_drawdown: float           # 최대 낙폭 (%)
     trade_count: int              # 총 거래 횟수
     win_rate: float               # 승률 (%)
-    final_portfolio_value: float  # 최종 포트폴리오 가치
+    final_capital: float          # 최종 자본 (원)
     trades: List[Trade] = field(default_factory=list)
+    # Sprint 5 추가 지표
+    sharpe_ratio: float = 0.0       # 샤프 지수 (연환산, 무위험 수익률 0% 가정)
+    calmar_ratio: float = 0.0       # 칼마 지수 = 연환산 수익률 / |최대 낙폭|
+    annualized_return: float = 0.0  # 연환산 수익률 (CAGR)
 
     def __str__(self) -> str:
         return (
             f"총 수익률: {self.total_return:.2f}%\n"
+            f"연환산 수익률: {self.annualized_return:.4f}\n"
             f"최대 낙폭: {self.max_drawdown:.2f}%\n"
+            f"Sharpe Ratio: {self.sharpe_ratio:.4f}\n"
+            f"Calmar Ratio: {self.calmar_ratio:.4f}\n"
             f"거래 횟수: {self.trade_count}회\n"
             f"승률: {self.win_rate:.1f}%\n"
-            f"최종 자산: {self.final_portfolio_value:,.0f}원"
+            f"최종 자산: {self.final_capital:,.0f}원"
         )
 
 
@@ -67,10 +74,15 @@ def _is_within_price_limit(price: float, prev_close: float) -> bool:
     return lower_limit <= price <= upper_limit
 
 
+TRADING_DAYS = 252  # 연간 거래일 수 (한국 주식시장 기준)
+
+
 def run_backtest(
     df: pd.DataFrame,
     strategy_fn: Callable[[pd.DataFrame], pd.Series],
     initial_capital: float = 10_000_000,
+    commission: float = COMMISSION_RATE,
+    tax: float = TAX_RATE,
 ) -> BacktestResult:
     """
     전략 함수를 사용하여 백테스팅을 실행한다.
@@ -82,9 +94,11 @@ def run_backtest(
         df: 일봉 데이터 DataFrame (Open, High, Low, Close, Volume 컬럼 필요)
         strategy_fn: 시그널 생성 함수 (generate_signals 인터페이스 준수)
         initial_capital: 초기 투자 자본 (기본값: 1,000만원)
+        commission: 매수/매도 수수료율 (기본값: 0.015%)
+        tax: 매도 세금율 (기본값: 0.20%)
 
     Returns:
-        BacktestResult: 수익률, 최대낙폭, 거래 횟수, 승률 포함 결과
+        BacktestResult: 수익률, 최대낙폭, 거래 횟수, 승률, Sharpe/Calmar/연환산 수익률 포함
 
     Raises:
         ValueError: df가 비어있거나 필수 컬럼이 없는 경우
@@ -121,7 +135,7 @@ def run_backtest(
 
             if prev_signal == 1 and shares_held == 0:
                 # 매수: 전체 자본으로 최대 수량 매수
-                cost_per_share = open_price * (1 + COMMISSION_RATE)
+                cost_per_share = open_price * (1 + commission)
                 if cost_per_share > 0:
                     shares_to_buy = int(cash / cost_per_share)
                     if shares_to_buy > 0:
@@ -138,7 +152,7 @@ def run_backtest(
 
             elif prev_signal == -1 and shares_held > 0:
                 # 매도: 전량 매도 (수수료 + 세금)
-                sell_deduction = open_price * (COMMISSION_RATE + TAX_RATE)
+                sell_deduction = open_price * (commission + tax)
                 proceeds_per_share = open_price - sell_deduction
                 proceeds = shares_held * proceeds_per_share
 
@@ -157,7 +171,7 @@ def run_backtest(
     # 마지막 날 보유 중이면 종가로 청산 (수수료/세금 적용)
     if shares_held > 0:
         last_close = df["Close"].iloc[-1]
-        proceeds = shares_held * last_close * (1 - COMMISSION_RATE - TAX_RATE)
+        proceeds = shares_held * last_close * (1 - commission - tax)
         cash += proceeds
         shares_held = 0
 
@@ -181,22 +195,87 @@ def run_backtest(
     round_trips = min(len(buy_trades), len(sell_trades))
     if round_trips > 0:
         for bp, sp in zip(buy_trades, sell_trades):
-            net_buy = bp.price * (1 + COMMISSION_RATE)
-            net_sell = sp.price * (1 - COMMISSION_RATE - TAX_RATE)
+            net_buy = bp.price * (1 + commission)
+            net_sell = sp.price * (1 - commission - tax)
             if net_sell > net_buy:
                 win_count += 1
         win_rate = win_count / round_trips * 100
     else:
         win_rate = 0.0
 
+    # Sharpe Ratio, Calmar Ratio, 연환산 수익률 계산 (Sprint 5)
+    daily_returns = values_series.pct_change().dropna()
+
+    if len(daily_returns) > 0 and daily_returns.std() > 0:
+        sharpe = float((daily_returns.mean() / daily_returns.std()) * (TRADING_DAYS ** 0.5))
+    else:
+        sharpe = 0.0
+
+    n_days = len(values_series)
+    if n_days > 1 and values_series.iloc[0] > 0:
+        annualized = float(
+            (values_series.iloc[-1] / values_series.iloc[0]) ** (TRADING_DAYS / n_days) - 1
+        )
+    else:
+        annualized = 0.0
+
+    if max_drawdown < 0:
+        calmar = float(annualized / abs(max_drawdown / 100))
+    else:
+        calmar = 0.0
+
     return BacktestResult(
         total_return=total_return,
         max_drawdown=max_drawdown,
         trade_count=trade_count,
         win_rate=win_rate,
-        final_portfolio_value=final_value,
+        final_capital=final_value,
         trades=trades,
+        sharpe_ratio=round(sharpe, 4),
+        calmar_ratio=round(calmar, 4),
+        annualized_return=round(annualized, 4),
     )
+
+
+class Backtester:
+    """
+    백테스팅 엔진 클래스.
+
+    run_backtest 함수의 객체지향 래퍼.
+    """
+
+    def __init__(
+        self,
+        initial_capital: float = 10_000_000,
+        commission: float = COMMISSION_RATE,
+        tax: float = TAX_RATE,
+    ):
+        """
+        Args:
+            initial_capital: 초기 투자 자본 (원)
+            commission: 수수료율 (기본값: 0.015%)
+            tax: 매도 세금율 (기본값: 0.20%)
+        """
+        self.initial_capital = initial_capital
+        self.commission = commission
+        self.tax = tax
+
+    def run(
+        self,
+        df: pd.DataFrame,
+        strategy_fn: Callable[[pd.DataFrame], pd.Series],
+    ) -> BacktestResult:
+        """
+        전략 함수를 실행하여 백테스팅 결과를 반환한다.
+
+        Args:
+            df: 일봉 데이터 DataFrame
+            strategy_fn: 시그널 생성 함수
+
+        Returns:
+            BacktestResult 인스턴스
+        """
+        return run_backtest(df, strategy_fn, self.initial_capital, self.commission, self.tax)
 
 
 if __name__ == "__main__":

@@ -7,6 +7,27 @@ import re
 from typing import List
 
 
+def validate_stock_code(code: str) -> bool:
+    """
+    단일 종목 코드가 유효한지 검증한다.
+
+    Args:
+        code: 검증할 종목 코드 문자열
+
+    Returns:
+        True이면 유효한 6자리 숫자 코드
+
+    Raises:
+        ValueError: 6자리 숫자가 아닌 경우
+    """
+    stripped = code.strip() if code else ""
+    if not stripped or not re.fullmatch(r"\d{6}", stripped):
+        raise ValueError(
+            f"종목 코드는 6자리 숫자여야 합니다: '{code}' (입력값 오류)"
+        )
+    return True
+
+
 def parse_stock_codes(codes_str: str) -> List[str]:
     """
     콤마 구분 종목 코드 문자열을 파싱하여 검증된 리스트를 반환한다.

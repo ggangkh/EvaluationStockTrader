@@ -210,6 +210,70 @@ def print_multi_summary(results: Dict[str, StockRunResult]) -> None:
             print(f"{code:>8} | {'실패':>8} | {'N/A':>10} | {'N/A':>8}")
 
 
+class MultiRunner:
+    """
+    복수 종목 진화 실행 관리 클래스.
+
+    run_sequential/run_parallel 함수의 객체지향 래퍼.
+    """
+
+    def __init__(self, max_codes: int = MAX_CODES):
+        """
+        Args:
+            max_codes: 처리 가능한 최대 종목 수 (기본값: 10)
+        """
+        self.max_codes = max_codes
+
+    def run(
+        self,
+        codes: List[str],
+        generations: int = 3,
+        start: str = "2024-01-01",
+        end: str = "2024-12-31",
+        initial_capital: float = 10_000_000,
+        parallel: bool = False,
+    ) -> dict:
+        """
+        복수 종목 진화를 실행하고 결과 딕셔너리를 반환한다.
+
+        Args:
+            codes: 종목 코드 리스트
+            generations: 진화 세대 수
+            start: 백테스팅 시작일 (YYYY-MM-DD)
+            end: 백테스팅 종료일 (YYYY-MM-DD)
+            initial_capital: 초기 투자 자본 (원)
+            parallel: True이면 병렬 처리
+
+        Returns:
+            {종목코드: 진화 결과(List[GenerationResult] 또는 None)} 딕셔너리
+
+        Raises:
+            ValueError: 종목 수가 max_codes 초과 시
+        """
+        if len(codes) > self.max_codes:
+            raise ValueError(
+                f"최대 종목 수({self.max_codes})를 초과합니다: {len(codes)}개"
+            )
+
+        results: dict = {}
+        for code in codes:
+            try:
+                df = fetch_stock_data(code, start, end)
+                result = run_evolution(
+                    code=code,
+                    df=df,
+                    start=start,
+                    end=end,
+                    generations=generations,
+                    initial_capital=initial_capital,
+                )
+                results[code] = result
+            except Exception as e:
+                print(f"  [{code}] 오류: {e}")
+                results[code] = None
+        return results
+
+
 if __name__ == "__main__":
     # 로컬 실행 검증: 실제 API 호출 없이 구조 확인
     # 주의: 실제 실행 시 FinanceDataReader 네트워크 연결 필요

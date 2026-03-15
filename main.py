@@ -72,6 +72,12 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="데모 모드: ANTHROPIC_API_KEY 없이 샘플 데이터로 실행",
     )
+    parser.add_argument(
+        "--output",
+        type=str,
+        default=None,
+        help="백테스팅 결과 CSV를 저장할 디렉토리 경로 (예: results/)",
+    )
     return parser.parse_args()
 
 
@@ -97,6 +103,7 @@ def run_single_backtest(code: str, start: str, end: str) -> None:
 
     print(f"\n[백테스팅 결과]")
     print(result)
+    return result
 
 
 def run_evolve_mode(code: str, start: str, end: str, generations: int) -> None:
@@ -193,7 +200,12 @@ def main() -> None:
             print(f"총 {len(codes)}개 종목 백테스팅 시작")
             for code in codes:
                 try:
-                    run_single_backtest(code, args.start, args.end)
+                    result = run_single_backtest(code, args.start, args.end)
+                    if args.output and result is not None:
+                        from engine.result_exporter import ResultExporter
+                        exporter = ResultExporter(output_dir=args.output)
+                        saved_path = exporter.save(code=code, result=result)
+                        print(f"  결과 저장 완료: {saved_path}")
                 except (ValueError, ConnectionError) as e:
                     print(f"  오류 [{code}]: {e}", file=sys.stderr)
                     continue
