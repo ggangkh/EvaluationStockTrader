@@ -84,3 +84,24 @@ type: project
 - `app.py` AI 로그 탭: 들여쓰기 구조 수정 (로그 없을 때 결과 카드 섹션 미표시 버그)
 - `main.py` `--start`/`--end` 기본값 동적 계산
 - `engine/backtester.py` 상하한가 초과 시 매도 시그널 처리 개선
+
+### Sprint 4 완료 (2026-03-13) — M4 정식 릴리스
+
+- **브랜치**: sprint4 (원격 push 완료: https://github.com/ggangkh/EvaluationStockTrader)
+- **main 브랜치**: merge 완료 (no-ff merge, origin/main push 완료)
+- **PR**: gh CLI 미설치로 수동 PR 생성 필요 — https://github.com/ggangkh/EvaluationStockTrader/pull/new/sprint4
+- **구현 내용**: Phase 4 멀티 종목 병렬 처리 및 최적화
+  - `engine/multi_runner.py` — ThreadPoolExecutor 기반 순차/병렬 실행기 (MAX_WORKERS=3, MAX_CODES=10)
+  - `demo/demo_data.py` — API 키 없이 체험 가능한 샘플 데이터 생성기
+  - `app.py` — 종목별 동적 탭(`st.tabs`), 전 종목 성과 비교 테이블, 데모 모드 배너
+  - `main.py` — `--parallel`, `--demo` 옵션 추가
+  - `README.md` — 설치/실행 가이드 전체 문서화
+- **검증 결과**: multi_runner 모듈 검증, 2종목 백테스팅, app.py 문법 자동 검증 완료
+- **코드 리뷰**: Critical/High 이슈 없음. Medium 이슈 3건 (--parallel 단독 사용 시 코드 중복, bare re-raise `as e` 불필요 변수, 데모 데이터 KRX 상하한가 미적용)
+- **검증 보고서**: `docs/sprint/sprint4/deploy.md`
+- **ROADMAP**: Phase 4 완료 100%, M4 달성
+
+## 프로젝트 완료 상태
+
+전체 4 Phase (Sprint 1~4) 모두 완료. M4 정식 릴리스 달성.
+Backlog 항목(실시간 데이터, 포트폴리오 최적화 등)은 향후 별도 스프린트에서 검토.
