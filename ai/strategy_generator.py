@@ -7,6 +7,8 @@ AI가 생성한 전략 코드를 파일로 저장하는 전략 코드 생성기.
 import shutil
 from pathlib import Path
 
+from ai.guardrail import GuardrailError, validate_strategy_code
+
 
 # 전략 파일 저장 경로 상수
 STRATEGIES_DIR = Path("strategies")
@@ -85,17 +87,20 @@ def save_strategy(
         ValueError: 코드 문법 오류가 있는 경우
         ValueError: generate_signals 함수가 없는 경우
     """
-    # 1. 문법 검증
+    # 1. 문법 검증 (빠른 실패)
     if not validate_code_syntax(strategy_code):
         raise ValueError(
             f"종목 {code} 세대 {generation} 전략 코드에 문법 오류가 있습니다."
         )
 
-    # 2. 인터페이스 확인
-    if not _check_has_generate_signals(strategy_code):
-        raise ValueError(
-            f"종목 {code} 세대 {generation} 전략 코드에 "
-            "generate_signals 함수가 없습니다."
+    # 2. AST 보안 검사 + 샌드박스 + 스키마 검증
+    result = validate_strategy_code(strategy_code)
+    if not result.is_safe:
+        descriptions = "; ".join(v.description for v in result.violations)
+        raise GuardrailError(
+            f"종목 {code} 세대 {generation} 전략 코드가 가드레일 검증에 실패했습니다: "
+            f"{descriptions}",
+            result=result,
         )
 
     # 3. 디렉토리 생성
@@ -147,6 +152,78 @@ def get_latest_version(code: str) -> int:
             continue
 
     return max(versions) if versions else 0
+
+
+class StrategyGenerator:
+    """
+    전략 코드 저장/관리 클래스.
+
+    save_strategy 모듈 함수의 객체지향 래퍼.
+    strategies_dir 파라미터로 저장 경로를 커스텀할 수 있어 테스트에 유용하다.
+    """
+
+    def __init__(self, strategies_dir: str = "strategies"):
+        """
+        Args:
+            strategies_dir: 전략 파일을 저장할 디렉토리 경로
+        """
+        self._strategies_dir = Path(strategies_dir)
+        self._history_dir = self._strategies_dir / "history"
+        self._generation_counter: dict = {}  # code -> current generation
+
+    def save_strategy(self, code: str, strategy_code: str, generation: int = None) -> Path:
+        """
+        AI가 생성한 전략 코드를 strategy_{code}.py로 저장한다.
+
+        Args:
+            code: 종목 코드 (6자리 숫자)
+            strategy_code: 저장할 Python 코드 문자열
+            generation: 세대 번호 (None이면 자동 증가)
+
+        Returns:
+            저장된 전략 파일 경로
+
+        Raises:
+            SyntaxError/ValueError: 코드 문법 오류 또는 인터페이스 미구현
+        """
+        # generation 자동 증가
+        if generation is None:
+            self._generation_counter[code] = self._generation_counter.get(code, 0) + 1
+            generation = self._generation_counter[code]
+
+        # 1. 문법 검증 (빠른 실패)
+        if not validate_code_syntax(strategy_code):
+            raise ValueError(
+                f"종목 {code} 세대 {generation} 전략 코드에 문법 오류가 있습니다."
+            )
+
+        # 2. AST 보안 검사 + 샌드박스 + 스키마 검증
+        result = validate_strategy_code(strategy_code)
+        if not result.is_safe:
+            descriptions = "; ".join(v.description for v in result.violations)
+            raise GuardrailError(
+                f"종목 {code} 세대 {generation} 전략 코드가 가드레일 검증에 실패했습니다: "
+                f"{descriptions}",
+                result=result,
+            )
+
+        # 3. 디렉토리 생성
+        self._strategies_dir.mkdir(parents=True, exist_ok=True)
+        self._history_dir.mkdir(parents=True, exist_ok=True)
+
+        target_path = self._strategies_dir / f"strategy_{code}.py"
+
+        # 4. 기존 파일 버전 이력으로 백업
+        if target_path.exists():
+            version = generation - 1
+            history_path = self._history_dir / f"strategy_{code}_v{version}.py"
+            shutil.copy2(target_path, history_path)
+
+        # 5. 새 전략 파일 저장
+        header = _FILE_HEADER.format(code=code, generation=generation)
+        full_content = header + "\n" + strategy_code
+        target_path.write_text(full_content, encoding="utf-8")
+        return target_path
 
 
 if __name__ == "__main__":
